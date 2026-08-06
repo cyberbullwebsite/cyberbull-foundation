@@ -1,0 +1,654 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userRole(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid))
+        ? get(/databases/$(database)/documents/users/$(uid)).data.role
+        : null;
+    }
+
+    function isAdminOrOwner() {
+      return signedIn() && userRole(request.auth.uid) in ['admin', 'owner'];
+    }
+
+    function isOwner() {
+      return signedIn() && userRole(request.auth.uid) == 'owner';
+    }
+
+    function isPublicSettingsDoc(docId) {
+      return docId in ['global', 'auth', 'ui', 'featureFlags'];
+    }
+
+    function validNewUserData() {
+      return request.resource.data.keys().hasOnly([
+        'firstName',
+        'lastName',
+        'email',
+        'role',
+        'school',
+        'schoolVerified',
+        'createdAt',
+        'lastLogin',
+        'language',
+        'theme',
+        'profilePhoto',
+        'passwordChanged',
+        'accountStatus'
+      ])
+      && request.resource.data.firstName is string
+      && request.resource.data.lastName is string
+      && request.resource.data.email is string
+      && request.resource.data.role == 'student'
+      && request.resource.data.school is string
+      && request.resource.data.school.size() > 0
+      && request.resource.data.schoolVerified == false
+      && request.resource.data.language in ['nl', 'en']
+      && request.resource.data.theme in ['light', 'dark']
+      && request.resource.data.profilePhoto == ''
+      && request.resource.data.passwordChanged == false
+      && request.resource.data.accountStatus == 'active';
+    }
+
+    function validOwnUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'firstName',
+        'lastName',
+        'language',
+        'theme',
+        'profilePhoto',
+        'passwordChanged',
+        'lastLogin'
+      ]);
+    }
+
+    function userSchool(uid) {
+      return exists(/databases/$(database)/documents/userProfiles/$(uid))
+        ? get(/databases/$(database)/documents/userProfiles/$(uid)).data.school
+        : exists(/databases/$(database)/documents/users/$(uid))
+          ? get(/databases/$(database)/documents/users/$(uid)).data.school
+          : '';
+    }
+
+    function isContactBetween(uidA, uidB) {
+      return exists(/databases/$(database)/documents/contacts/$(uidA + ':' + uidB))
+        || exists(/databases/$(database)/documents/contacts/$(uidB + ':' + uidA));
+    }
+
+    function isBlockedBetween(uidA, uidB) {
+      return exists(/databases/$(database)/documents/blockedUsers/$(uidA + ':' + uidB))
+        || exists(/databases/$(database)/documents/blockedUsers/$(uidB + ':' + uidA));
+    }
+
+    function profileVisibility(uid) {
+      return exists(/databases/$(database)/documents/profileSettings/$(uid))
+        ? get(/databases/$(database)/documents/profileSettings/$(uid)).data.profileVisibility
+        : 'everyone';
+    }
+
+    function contactRequestPermission(uid) {
+      return exists(/databases/$(database)/documents/profileSettings/$(uid))
+        ? get(/databases/$(database)/documents/profileSettings/$(uid)).data.contactRequestPermission
+        : 'everyone';
+    }
+
+    function introMessagePermission(uid) {
+      return exists(/databases/$(database)/documents/profileSettings/$(uid))
+        ? get(/databases/$(database)/documents/profileSettings/$(uid)).data.introMessagePermission
+        : 'everyone';
+    }
+
+    function canViewUserProfile(targetUid) {
+      return signedIn()
+        && !isBlockedBetween(request.auth.uid, targetUid)
+        && (
+          request.auth.uid == targetUid
+          || profileVisibility(targetUid) == 'everyone'
+          || (profileVisibility(targetUid) == 'school-only' && userSchool(request.auth.uid) == userSchool(targetUid))
+          || (profileVisibility(targetUid) == 'contacts-only' && isContactBetween(request.auth.uid, targetUid))
+        );
+    }
+
+    function canSendContactRequestTo(targetUid) {
+      return signedIn()
+        && !isBlockedBetween(request.auth.uid, targetUid)
+        && request.auth.uid != targetUid
+        && (
+          contactRequestPermission(targetUid) == 'everyone'
+          || (contactRequestPermission(targetUid) == 'same-school' && userSchool(request.auth.uid) == userSchool(targetUid))
+        );
+    }
+
+    function canSendIntroTo(targetUid) {
+      return signedIn()
+        && !isBlockedBetween(request.auth.uid, targetUid)
+        && request.auth.uid != targetUid
+        && (
+          introMessagePermission(targetUid) == 'everyone'
+          || (introMessagePermission(targetUid) == 'same-school' && userSchool(request.auth.uid) == userSchool(targetUid))
+        );
+    }
+
+    function isConversationParticipant() {
+      return signedIn() && (request.auth.uid in resource.data.participantIds);
+    }
+
+    function isCommunityOwner(communityId) {
+      return exists(/databases/$(database)/documents/communities/$(communityId))
+        && get(/databases/$(database)/documents/communities/$(communityId)).data.ownerId == request.auth.uid;
+    }
+
+    function isCommunityMember(communityId) {
+      return exists(/databases/$(database)/documents/communityMembers/$(communityId + ':' + request.auth.uid));
+    }
+
+    function isCommunityManager(communityId) {
+      return isCommunityOwner(communityId)
+        || (
+          exists(/databases/$(database)/documents/communityMembers/$(communityId + ':' + request.auth.uid))
+          && get(/databases/$(database)/documents/communityMembers/$(communityId + ':' + request.auth.uid)).data.role in ['owner', 'moderator']
+        )
+        || isAdminOrOwner();
+    }
+
+    function canViewCommunity(communityId) {
+      return exists(/databases/$(database)/documents/communities/$(communityId))
+        && (
+          isCommunityManager(communityId)
+          || isCommunityMember(communityId)
+          || get(/databases/$(database)/documents/communities/$(communityId)).data.visibility == 'public'
+          || (
+            get(/databases/$(database)/documents/communities/$(communityId)).data.visibility == 'school-only'
+            && userSchool(request.auth.uid) == get(/databases/$(database)/documents/communities/$(communityId)).data.school
+          )
+        );
+    }
+
+    function canViewPost(postId) {
+      return exists(/databases/$(database)/documents/posts/$(postId))
+        && (
+          isAdminOrOwner()
+          || get(/databases/$(database)/documents/posts/$(postId)).data.authorUid == request.auth.uid
+          || (
+            get(/databases/$(database)/documents/posts/$(postId)).data.communityId is string
+            && get(/databases/$(database)/documents/posts/$(postId)).data.communityId != ''
+            && canViewCommunity(get(/databases/$(database)/documents/posts/$(postId)).data.communityId)
+          )
+          || (
+            get(/databases/$(database)/documents/posts/$(postId)).data.communityId == ''
+            && (
+              get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'public'
+              || (
+                get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'school-only'
+                && userSchool(request.auth.uid) == userSchool(get(/databases/$(database)/documents/posts/$(postId)).data.authorUid)
+              )
+              || (
+                get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'private'
+                && get(/databases/$(database)/documents/posts/$(postId)).data.authorUid == request.auth.uid
+              )
+            )
+          )
+        );
+    }
+
+    function validCommunityUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'name',
+        'description',
+        'category',
+        'visibility',
+        'rules',
+        'tags',
+        'bannerImage',
+        'avatarImage',
+        'icon',
+        'updatedAt'
+      ]);
+    }
+
+    function validProfileUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'username',
+        'usernameLower',
+        'displayName',
+        'yearClass',
+        'bio',
+        'profilePicture',
+        'interests',
+        'updatedAt'
+      ])
+      && request.resource.data.school == resource.data.school
+      && request.resource.data.username is string
+      && request.resource.data.usernameLower is string
+      && request.resource.data.usernameLower == request.resource.data.username.lower();
+    }
+
+    function validConversationUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'lastMessage',
+        'lastMessageAt',
+        'updatedAt',
+        'unreadCount'
+      ])
+      && request.resource.data.participantIds == resource.data.participantIds
+      && request.resource.data.createdAt == resource.data.createdAt;
+    }
+
+    function validMessageUpdate() {
+      return request.resource.data.conversationId == resource.data.conversationId
+        && request.resource.data.senderUid == resource.data.senderUid
+        && (
+          (
+            resource.data.senderUid == request.auth.uid
+            && request.resource.data.diff(resource.data).changedKeys().hasOnly(['deletedForEveryone'])
+          )
+          || (
+            resource.data.senderUid != request.auth.uid
+            && request.resource.data.diff(resource.data).changedKeys().hasOnly(['readAt', 'deletedForMe'])
+          )
+        );
+    }
+
+    function validSchoolRequestReviewUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'status',
+        'ownerNotes',
+        'reviewedBy',
+        'reviewedAt'
+      ])
+      && request.resource.data.requesterUid == resource.data.requesterUid
+      && request.resource.data.status in ['approved', 'rejected']
+      && request.resource.data.reviewedBy == request.auth.uid;
+    }
+
+    function validCommunityJoinReviewUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'status',
+        'reviewedAt',
+        'reviewedBy'
+      ])
+      && request.resource.data.communityId == resource.data.communityId
+      && request.resource.data.uid == resource.data.uid
+      && request.resource.data.status in ['approved', 'rejected']
+      && request.resource.data.reviewedBy == request.auth.uid;
+    }
+
+    function validContactRequestResponseUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'status',
+        'updatedAt'
+      ])
+      && request.resource.data.fromUid == resource.data.fromUid
+      && request.resource.data.toUid == resource.data.toUid
+      && request.resource.data.status in ['accepted', 'declined'];
+    }
+
+    function validReportReviewUpdate() {
+      return request.resource.data.diff(resource.data).changedKeys().hasOnly([
+        'status',
+        'resolution',
+        'reviewedAt',
+        'reviewedBy'
+      ])
+      && request.resource.data.reporterUid == resource.data.reporterUid
+      && request.resource.data.communityId == resource.data.communityId
+      && request.resource.data.status in ['open', 'reviewing', 'resolved', 'rejected']
+      && request.resource.data.reviewedBy == request.auth.uid;
+    }
+
+    match /schoolRequests/{requestId} {
+      allow read: if signedIn() && (isAdminOrOwner() || resource.data.requesterUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.requesterUid == request.auth.uid;
+      allow update: if signedIn() && isAdminOrOwner() && validSchoolRequestReviewUpdate();
+      allow delete: if signedIn() && isOwner();
+    }
+
+    match /schools/{schoolId} {
+      allow read: if true;
+      allow create: if signedIn() && isAdminOrOwner();
+      allow update: if signedIn() && isAdminOrOwner();
+      allow delete: if signedIn() && isOwner();
+    }
+
+    match /communities/{communityId} {
+      allow read: if signedIn() && canViewCommunity(communityId);
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 1000
+        && request.resource.data.school is string
+        && request.resource.data.school == userSchool(request.auth.uid)
+        && request.resource.data.memberCount == 1;
+      allow update: if signedIn()
+        && isCommunityManager(communityId)
+        && validCommunityUpdate();
+      allow delete: if signedIn() && (resource.data.ownerId == request.auth.uid || isAdminOrOwner());
+    }
+
+    match /communityMembers/{memberId} {
+      allow read: if signedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || canViewCommunity(resource.data.communityId)
+        );
+      allow create: if signedIn()
+        && request.resource.data.communityId is string
+        && (
+          (isCommunityOwner(request.resource.data.communityId) && request.resource.data.uid == request.auth.uid && request.resource.data.role == 'owner')
+          || (isCommunityManager(request.resource.data.communityId) && request.resource.data.role in ['owner', 'moderator', 'member'])
+          || isAdminOrOwner()
+        );
+      allow update: if signedIn()
+        && (isAdminOrOwner() || isCommunityOwner(resource.data.communityId));
+      allow delete: if signedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+        );
+    }
+
+    match /communityJoinRequests/{requestId} {
+      allow read: if signedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+        );
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if signedIn()
+        && isCommunityManager(resource.data.communityId)
+        && validCommunityJoinReviewUpdate();
+      allow delete: if signedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+        );
+    }
+
+    match /communityBans/{banId} {
+      allow read: if signedIn()
+        && (
+          resource.data.uid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+        );
+      allow create: if signedIn()
+        && request.resource.data.communityId is string
+        && isCommunityManager(request.resource.data.communityId);
+      allow update, delete: if signedIn()
+        && isCommunityManager(resource.data.communityId);
+    }
+
+    match /posts/{postId} {
+      allow read: if signedIn() && canViewPost(postId);
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 5000
+        && request.resource.data.caption is string
+        && request.resource.data.caption.size() <= 500
+        && (
+          request.resource.data.communityId == ''
+          || isCommunityMember(request.resource.data.communityId)
+          || isAdminOrOwner()
+        );
+      allow update: if signedIn()
+        && (
+          resource.data.authorUid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+          || isAdminOrOwner()
+        );
+      allow delete: if signedIn()
+        && (
+          resource.data.authorUid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+          || isAdminOrOwner()
+        );
+    }
+
+    match /comments/{commentId} {
+      allow read: if signedIn() && canViewPost(resource.data.postId);
+      allow create: if signedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 2000
+        && canViewPost(request.resource.data.postId);
+      allow update: if signedIn()
+        && (
+          resource.data.authorUid == request.auth.uid
+          || isAdminOrOwner()
+        );
+      allow delete: if signedIn()
+        && (
+          resource.data.authorUid == request.auth.uid
+          || isAdminOrOwner()
+        );
+    }
+
+    match /likes/{likeId} {
+      allow read: if signedIn() && canViewPost(resource.data.postId);
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && canViewPost(request.resource.data.postId);
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && canViewPost(resource.data.postId);
+    }
+
+    match /media/{mediaId} {
+      allow read: if signedIn() && canViewPost(resource.data.postId);
+      allow create: if signedIn()
+        && request.resource.data.ownerUid == request.auth.uid
+        && canViewPost(request.resource.data.postId);
+      allow update, delete: if signedIn()
+        && (resource.data.ownerUid == request.auth.uid || isAdminOrOwner())
+        && canViewPost(resource.data.postId);
+    }
+
+    match /reports/{reportId} {
+      allow read: if signedIn()
+        && (
+          resource.data.reporterUid == request.auth.uid
+          || isCommunityManager(resource.data.communityId)
+          || isAdminOrOwner()
+        );
+      allow create: if signedIn()
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.reason.size() <= 300
+        && request.resource.data.details is string
+        && request.resource.data.details.size() <= 2000
+        && request.resource.data.status == 'open';
+      allow update: if signedIn()
+        && (
+          isCommunityManager(resource.data.communityId)
+          || isAdminOrOwner()
+        )
+        && validReportReviewUpdate();
+      allow delete: if signedIn() && isAdminOrOwner();
+    }
+
+    match /moderationLogs/{logId} {
+      allow read: if signedIn() && (isAdminOrOwner() || isCommunityManager(resource.data.communityId));
+      allow create: if signedIn()
+        && request.resource.data.actorUid == request.auth.uid
+        && isCommunityManager(request.resource.data.communityId);
+      allow update, delete: if signedIn() && isAdminOrOwner();
+    }
+
+    match /postPins/{pinId} {
+      allow read: if signedIn() && canViewCommunity(resource.data.communityId);
+      allow create: if signedIn() && isCommunityManager(request.resource.data.communityId);
+      allow update, delete: if signedIn() && isCommunityManager(resource.data.communityId);
+    }
+
+    match /communityMutes/{muteId} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isCommunityManager(resource.data.communityId));
+      allow create: if signedIn() && isCommunityManager(request.resource.data.communityId);
+      allow update, delete: if signedIn() && isCommunityManager(resource.data.communityId);
+    }
+
+    match /contacts/{contactId} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || resource.data.contactId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid && !isBlockedBetween(request.resource.data.userId, request.resource.data.contactId);
+      allow update, delete: if signedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    match /contactRequests/{requestId} {
+      allow read: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500
+        && canSendContactRequestTo(request.resource.data.toUid);
+      allow update: if signedIn()
+        && resource.data.toUid == request.auth.uid
+        && validContactRequestResponseUpdate();
+      allow delete: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if isConversationParticipant();
+      allow create: if signedIn()
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() == 2
+        && (request.auth.uid in request.resource.data.participantIds)
+        && !isBlockedBetween(request.resource.data.participantIds[0], request.resource.data.participantIds[1]);
+      allow update: if isConversationParticipant() && validConversationUpdate();
+      allow delete: if false;
+    }
+
+    match /messages/{messageId} {
+      allow read: if signedIn()
+        && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
+        && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(resource.data.conversationId)).data.participantIds);
+      allow create: if signedIn()
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 4000
+        && exists(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId))
+        && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds)
+        && (
+          isContactBetween(
+            request.auth.uid,
+            get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[0] == request.auth.uid
+              ? get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[1]
+              : get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[0]
+          )
+          || canSendIntroTo(
+            get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[0] == request.auth.uid
+              ? get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[1]
+              : get(/databases/$(database)/documents/conversations/$(request.resource.data.conversationId)).data.participantIds[0]
+          )
+        );
+      allow update: if signedIn()
+        && exists(/databases/$(database)/documents/conversations/$(resource.data.conversationId))
+        && (request.auth.uid in get(/databases/$(database)/documents/conversations/$(resource.data.conversationId)).data.participantIds)
+        && validMessageUpdate();
+      allow delete: if signedIn() && resource.data.senderUid == request.auth.uid;
+    }
+
+    match /blockedUsers/{blockId} {
+      allow read: if signedIn() && (resource.data.blockerUid == request.auth.uid || resource.data.blockedUid == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.blockerUid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.blockerUid == request.auth.uid;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if signedIn() && resource.data.recipientId == request.auth.uid;
+      allow create: if signedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.recipientId is string
+        && request.resource.data.recipientId != request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 500
+        && request.resource.data.read == false
+        && request.resource.data.deleted == false;
+      allow update, delete: if signedIn() && resource.data.recipientId == request.auth.uid;
+    }
+
+    match /notificationSettings/{uid} {
+      allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /userSettings/{uid} {
+      allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /userProfiles/{uid} {
+      allow read: if canViewUserProfile(uid);
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'username',
+          'usernameLower',
+          'displayName',
+          'school',
+          'yearClass',
+          'bio',
+          'profilePicture',
+          'interests',
+          'joinedAt',
+          'updatedAt'
+        ])
+        && request.resource.data.username is string
+        && request.resource.data.usernameLower is string
+        && request.resource.data.usernameLower == request.resource.data.username.lower()
+        && request.resource.data.school is string
+        && request.resource.data.school.size() > 0;
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && validProfileUpdate();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /profileSettings/{uid} {
+      allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /userInterests/{interestId} {
+      allow read: if signedIn() && canViewUserProfile(resource.data.uid);
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+
+    match /impersonationSessions/{sessionId} {
+      allow read: if signedIn() && isOwner();
+      allow create, update: if signedIn()
+        && isOwner()
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if signedIn() && isOwner();
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdminOrOwner());
+      allow create: if signedIn() && request.auth.uid == uid && validNewUserData();
+      allow update: if signedIn() && (
+        (request.auth.uid == uid && validOwnUpdate()) ||
+        isAdminOrOwner()
+      );
+      allow delete: if signedIn() && (request.auth.uid == uid || isOwner());
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

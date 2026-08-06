@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  background: #eef1f5;
+  color: #111827;
+}
+
+:focus-visible {
+  outline: 2px solid #1674ea;
+  outline-offset: 2px;
+}
+
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+html[data-theme='dark'] body {
+  background: #0b1220;
+  color: #e2e8f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+@layer components {
+  .cyber-shell {
+    @apply min-h-screen bg-auth-glow;
+  }
+
+  .cyber-panel {
+    @apply rounded-[30px] border border-white/80 bg-white shadow-soft-xl backdrop-blur-sm;
+  }
+
+  .cyber-label {
+    @apply text-sm font-medium text-slate-700;
+  }
+
+  .cyber-input {
+    @apply w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[15px] text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyberblue focus:ring-4 focus:ring-cyberblue/10 disabled:cursor-not-allowed disabled:bg-slate-50;
+  }
+
+  .cyber-button {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3 text-[15px] font-semibold transition duration-200 focus:outline-none focus:ring-4 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .cyber-button-primary {
+    @apply cyber-button bg-cyberblue text-white hover:-translate-y-0.5 hover:brightness-105 focus:ring-cyberblue/25;
+  }
+
+  .cyber-button-success {
+    @apply cyber-button bg-cybergreen text-white hover:-translate-y-0.5 hover:brightness-105 focus:ring-cybergreen/25;
+  }
+
+  .cyber-button-secondary {
+    @apply cyber-button border border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:bg-slate-50 focus:ring-slate-200;
+  }
+
+  .cyber-badge {
+    @apply inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold;
+  }
+}

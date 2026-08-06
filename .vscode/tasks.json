@@ -1,0 +1,165 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vite-build",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vite\\bin\\vite.js",
+				"build"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vitest-run",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vitest\\vitest.mjs",
+				"run"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vite-build",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vite\\bin\\vite.js",
+				"build"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vitest-run",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vitest\\vitest.mjs",
+				"run"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vite-build",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vite\\bin\\vite.js",
+				"build"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vitest-run",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vitest\\vitest.mjs",
+				"run"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vite-build",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vite\\bin\\vite.js",
+				"build"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vitest-run",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vitest\\vitest.mjs",
+				"run"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-tsc-check",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\typescript\\bin\\tsc",
+				"-b"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vite-build",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vite\\bin\\vite.js",
+				"build"
+			],
+			"isBackground": false
+		},
+		{
+			"label": "rc-vitest-run",
+			"type": "shell",
+			"command": ".tools\\node\\node.exe",
+			"args": [
+				"node_modules\\vitest\\vitest.mjs",
+				"run"
+			],
+			"isBackground": false
+		}
+	]
+}
